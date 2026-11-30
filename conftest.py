@@ -1,72 +1,51 @@
-import random
-import string
 import os
+import uuid
 
 import pytest
 import requests
 from dotenv import load_dotenv
 
-# Загружаем .env, если он есть. 
-# Важно: НЕ используем override=True, чтобы переменные среды проверки имели приоритет.
 load_dotenv()
 
-# КРИТИЧНО ВАЖНО: Запасной адрес. 
-# Если в среде проверки нет .env, эта строка подставит правильный адрес API.
-# Без этого test_submission.py упадет на этапе setup.
-BASE_URL = os.getenv("BASE_URL", "https://qa-scooter.praktikum-services.ru")
-
-
-def generate_random_string(length=10):
-    """Генерирует случайную строку из букв и цифр."""
-    letters = string.ascii_lowercase + string.digits
-    return "".join(random.choice(letters) for _ in range(length))
+BASE_URL = os.getenv("BASE_URL")
 
 
 @pytest.fixture
 def courier():
-    """
-    Фикстура для создания курьера.
-    Создает, отдает данные тесту, удаляет после теста.
-    """
-    login = generate_random_string()
-    password = generate_random_string()
-    first_name = "Тест"
+    # Генерируем уникальный логин, чтобы тесты не зависели от существующих данных
+    login = f"test_courier_{uuid.uuid4().hex[:8]}"
 
-    payload = {
-        "login": login,
-        "password": password,
-        "firstName": first_name,
-    }
-
-    # Создаем курьера
-    response = requests.post(f"{BASE_URL}/api/v1/courier", json=payload)
-    
-    # Если создание не удалось (например, сеть или баг API), тест должен упасть явно,
-    # а не молча вернуть None.
-    assert response.status_code == 201, f"Не удалось создать курьера: {response.status_code}, {response.text}"
-
-    # Логинимся, чтобы получить ID
-    login_response = requests.post(
-        f"{BASE_URL}/api/v1/courier/login",
-        json={"login": login, "password": password},
-    )
-    
-    courier_id = login_response.json().get("id")
-    
-    # Формируем словарь данных для теста
     courier_data = {
         "login": login,
-        "password": password,
-        "first_name": first_name,
+        "password": "1234",
+        "firstName": "Test",
+    }
+
+    # Создаём курьера через API
+    response = requests.post(
+        f"{BASE_URL}/api/v1/courier",
+        json=courier_data,
+    )
+    assert response.status_code == 201, (
+        f"Курьер не создан: {response.status_code}, {response.text}"
+    )
+
+    # Авторизуемся и получаем id созданного курьера
+    login_response = requests.post(
+        f"{BASE_URL}/api/v1/courier/login",
+        json={"login": courier_data["login"], "password": courier_data["password"]},
+    )
+    assert login_response.status_code == 200, (
+        f"Авторизация не прошла: {login_response.status_code}, {login_response.text}"
+    )
+    courier_id = login_response.json()["id"]
+
+    # Передаём тесту данные для авторизации
+    yield {
+        "login": courier_data["login"],
+        "password": courier_data["password"],
         "id": courier_id,
     }
-    
-    yield courier_data
 
-    # Teardown: удаляем курьера после теста
-    if courier_id:
-        try:
-            requests.delete(f"{BASE_URL}/api/v1/courier/{courier_id}")
-        except Exception:
-            # Игнорируем ошибки удаления, чтобы не ломать тест, если курьер уже удален
-            pass
+    # Удаляем курьера после завершения теста
+    requests.delete(f"{BASE_URL}/api/v1/courier/{courier_id}")
