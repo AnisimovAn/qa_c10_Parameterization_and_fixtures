@@ -12,9 +12,8 @@ BASE_URL = os.getenv("BASE_URL")
 
 @pytest.fixture
 def courier():
-    # TODO: сгенерируйте уникальный логин курьера.
-    # Например, используйте uuid.
-    login = f"TODO_{uuid.uuid4().hex[:8]}"
+    # Уникальный логин, чтобы тесты не конфликтовали между запусками
+    login = f"test_courier_{uuid.uuid4().hex[:8]}"
 
     courier_data = {
         "login": login,
@@ -22,28 +21,34 @@ def courier():
         "firstName": "Test",
     }
 
-    # TODO: создайте курьера через POST /api/v1/courier.
-    # Сохраните ответ, чтобы убедиться, что создание прошло успешно.
+    # Создаём курьера и сразу проверяем, что создание прошло успешно
     response = requests.post(
         f"{BASE_URL}/api/v1/courier",
         json=courier_data,
     )
+    assert response.status_code == 201, (
+        f"Курьер не создан: {response.status_code}, {response.text}"
+    )
 
-    # TODO: получите id созданного курьера.
-    # Для этого используйте POST /api/v1/courier/login
-    # с login и password из courier_data.
-    #
-    # login_response = requests.post(...)
-    # courier_id = login_response.json()["id"]
+    # Получаем id созданного курьера через авторизацию
+    login_response = requests.post(
+        f"{BASE_URL}/api/v1/courier/login",
+        json={"login": courier_data["login"], "password": courier_data["password"]},
+    )
+    assert login_response.status_code == 200, (
+        f"Не удалось авторизоваться: {login_response.status_code}, {login_response.text}"
+    )
+    courier_id = login_response.json()["id"]
 
-    courier_id = None
-
-    # TODO: передайте в тест данные, необходимые для авторизации.
+    # Отдаём тесту данные, необходимые для авторизации
     yield {
         "login": courier_data["login"],
         "password": courier_data["password"],
         "id": courier_id,
     }
 
-    # TODO: после завершения теста удалите созданного курьера.
-    # DELETE /api/v1/courier/{id}
+    # После завершения теста удаляем созданного курьера
+    delete_response = requests.delete(f"{BASE_URL}/api/v1/courier/{courier_id}")
+    assert delete_response.status_code == 200, (
+        f"Курьер не удалён: {delete_response.status_code}, {delete_response.text}"
+    )
