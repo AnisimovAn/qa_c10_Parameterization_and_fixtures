@@ -3,7 +3,6 @@ import requests
 
 from conftest import BASE_URL
 
-
 # Ожидаемые сообщения об ошибках — API возвращает их в поле "message"
 MISSING_DATA_MESSAGE = "Недостаточно данных для входа"
 NOT_FOUND_MESSAGE = "Учетная запись не найдена"
@@ -12,27 +11,37 @@ NOT_FOUND_MESSAGE = "Учетная запись не найдена"
 @pytest.mark.parametrize(
     "payload, expected_status, expected_message",
     [
-        # 1. Успешная авторизация реальным курьером из фикстуры
+        # Позитивный кейс: реальные данные курьера из фикстуры
         (
             {"login": "exist", "password": "right"},
             200,
             None,
         ),
-        # 2. Верный логин, неверный пароль
+        # Неверный пароль у существующего пользователя
         (
             {"login": "exist", "password": "wrong"},
             404,
             NOT_FOUND_MESSAGE,
         ),
-        # 3. Запрос без логина
+        # Несуществующий пользователь
+        (
+            {"login": "nobody_here", "password": "1234"},
+            404,
+            NOT_FOUND_MESSAGE,
+        ),
+        # Негативные кейсы с неполными данными
         (
             {"password": "1234"},
             400,
             MISSING_DATA_MESSAGE,
         ),
-        # 4. Запрос без пароля
         (
             {"login": "exist"},
+            400,
+            MISSING_DATA_MESSAGE,
+        ),
+        (
+            {},
             400,
             MISSING_DATA_MESSAGE,
         ),
@@ -40,13 +49,19 @@ NOT_FOUND_MESSAGE = "Учетная запись не найдена"
     ids=[
         "success",
         "wrong_password",
+        "nonexistent_user",
         "missing_login",
         "missing_password",
+        "empty_payload",
     ],
 )
 def test_courier_login(payload, expected_status, expected_message, courier):
-    """Параметризованный тест авторизации курьера по четырём обязательным сценариям."""
-    # Подставляем реальные данные курьера вместо заполнителей
+    """Параметризованный тест авторизации курьера.
+
+    Позитивный кейс использует данные реального курьера из фикстуры,
+    в негативных кейсах вместо них подставляются заведомо неверные значения.
+    """
+    # Подставляем реальные данные вместо заполнителей
     if payload.get("password") == "right":
         payload["password"] = courier["password"]
     if payload.get("login") == "exist":
@@ -62,6 +77,8 @@ def test_courier_login(payload, expected_status, expected_message, courier):
 
     # Проверяем тело ответа
     if expected_message is not None:
+        # При ошибке — текст сообщения
         assert response.json()["message"] == expected_message
     else:
+        # При успехе — в ответе есть id нашего курьера
         assert response.json()["id"] == courier["id"]
