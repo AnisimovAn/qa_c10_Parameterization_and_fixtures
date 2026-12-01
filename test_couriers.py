@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from conftest import BASE_URL
+from conftest import get_base_url
 
 # Ожидаемые сообщения об ошибках — API возвращает их в поле "message"
 MISSING_DATA_MESSAGE = "Недостаточно данных для входа"
@@ -11,7 +11,7 @@ NOT_FOUND_MESSAGE = "Учетная запись не найдена"
 @pytest.mark.parametrize(
     "payload, expected_status, expected_message",
     [
-        # Позитивный кейс: реальные данные курьера из фикстуры
+        # Позитивный кейс: данные реального курьера из фикстуры
         (
             {"login": "exist", "password": "right"},
             200,
@@ -29,17 +29,19 @@ NOT_FOUND_MESSAGE = "Учетная запись не найдена"
             404,
             NOT_FOUND_MESSAGE,
         ),
-        # Негативные кейсы с неполными данными
+        # Отсутствует логин
         (
             {"password": "1234"},
             400,
             MISSING_DATA_MESSAGE,
         ),
+        # Отсутствует пароль
         (
             {"login": "exist"},
             400,
             MISSING_DATA_MESSAGE,
         ),
+        # Пустой запрос
         (
             {},
             400,
@@ -62,13 +64,13 @@ def test_courier_login(payload, expected_status, expected_message, courier):
     в негативных кейсах вместо них подставляются заведомо неверные значения.
     """
     # Подставляем реальные данные вместо заполнителей
-    if payload.get("password") == "right":
-        payload["password"] = courier["password"]
     if payload.get("login") == "exist":
         payload["login"] = courier["login"]
+    if payload.get("password") == "right":
+        payload["password"] = courier["password"]
 
     response = requests.post(
-        f"{BASE_URL}/api/v1/courier/login",
+        f"{get_base_url()}/api/v1/courier/login",
         json=payload,
     )
 
@@ -77,8 +79,6 @@ def test_courier_login(payload, expected_status, expected_message, courier):
 
     # Проверяем тело ответа
     if expected_message is not None:
-        # При ошибке — текст сообщения
         assert response.json()["message"] == expected_message
     else:
-        # При успехе — в ответе есть id нашего курьера
         assert response.json()["id"] == courier["id"]
