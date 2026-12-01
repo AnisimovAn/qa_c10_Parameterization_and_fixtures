@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 # Загружаем переменные из .env, если файл есть
 load_dotenv()
 
-DEFAULT_BASE_URL = "https://qa-scooter.education-services.ru"
+DEFAULT_BASE_URL = "https://qa-scooter.praktikum-services.ru"
 
 
 def get_base_url():
